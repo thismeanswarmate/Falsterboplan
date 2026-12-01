@@ -31,6 +31,16 @@ with the READ_CALENDAR permission. The household's shared Google calendar (`HOME
 phone has it; otherwise the tab offers a link to add it. Choose which calendars to show; tapping an event or "Ny
 händelse" hands over to the phone's calendar app.
 
+**Reminders tab (Påminnelser)**: shared reminders modelled on Google Calendar's events. When: in a
+while (minutes to weeks) or on a date and time. Repeat: never, daily, weekly on chosen weekdays,
+monthly, yearly, every weekday, or custom (every N units, ending never, on a date or after a
+count). Alerts: any mix of notification, alarm (keeps sounding) and e-mail, each at the time or
+up to a week before. A reminder is for the whole household or only its creator. Stored in
+Firestore (`reminders`) with a copy on the phone; each phone sets one exact alarm for its next
+alert (`reminders/ReminderScheduler.kt`) and re-reads the shared list every half hour. E-mail is
+sent by Google Calendar: the phone adds an event with an e-mail notification to its primary
+Google calendar (`reminders/CalendarEmail.kt`, needs WRITE_CALENDAR).
+
 **Vacuum tab (Dammsugare)**: a disabled placeholder.
 
 **Home screen widget**: every lamp with a switch, brightness steps and warmth/colour swatches, and the

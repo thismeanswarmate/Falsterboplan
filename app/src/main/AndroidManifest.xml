@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- The Calendar tab shows the calendars already synced to the phone. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- E-mail reminders are sent by Google Calendar, from an event the app adds. -->
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- For the "lights were left on" reminder and "new version" notices. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Timers must fire on the minute. USE_EXACT_ALARM is granted automatically on Android 13+. -->
@@ -49,6 +51,14 @@
 
         <receiver
             android:name=".presence.PresenceReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".reminders.ReminderReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

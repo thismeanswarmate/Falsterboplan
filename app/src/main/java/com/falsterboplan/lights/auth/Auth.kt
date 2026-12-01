@@ -36,6 +36,10 @@ object Auth {
      */
     fun allowed(context: Context): Boolean = !configured(context) || FirebaseAuth.getInstance().currentUser != null
 
+    /** E-mail address of whoever is signed in, or null. */
+    fun email(context: Context): String? =
+        if (!configured(context)) null else FirebaseAuth.getInstance().currentUser?.email
+
     /** The "web client" id that the google-services plugin generates from google-services.json. */
     private fun webClientId(context: Context): String? {
         val id = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)

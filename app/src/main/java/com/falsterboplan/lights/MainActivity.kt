@@ -16,6 +16,8 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.falsterboplan.lights.presence.Presence
+import com.falsterboplan.lights.reminders.ReminderScheduler
+import com.falsterboplan.lights.reminders.Reminders
 import com.falsterboplan.lights.update.Updater
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,6 +61,8 @@ class MainActivity : ComponentActivity() {
         // Re-arm the home/away checks; the Wi-Fi watch is dropped when the app is updated.
         Presence.apply(this)
         Updater.schedule(this)
+        ReminderScheduler.keepInSync(this)
+        ReminderScheduler.reschedule(this)
         // The app is always cream, so system bar icons must stay dark even when the phone is in dark mode.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
@@ -72,6 +76,7 @@ class MainActivity : ComponentActivity() {
                     LoginScreen(onSignedIn = {
                         allowed = true
                         Shopping.restart(applicationContext)
+                        Reminders.restart(applicationContext)
                         scope.launch { LightsWidget().updateAll(applicationContext) }
                     })
                 } else {
@@ -84,6 +89,8 @@ class MainActivity : ComponentActivity() {
                             Auth.signOut(this)
                             allowed = Auth.allowed(this)
                             Shopping.restart(applicationContext)
+                            Reminders.restart(applicationContext)
+                        Reminders.restart(applicationContext)
                             scope.launch { LightsWidget().updateAll(applicationContext) }
                         },
                     )
@@ -94,5 +101,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_TAB = "tab"
+        const val TAB_REMINDERS = 3
     }
 }

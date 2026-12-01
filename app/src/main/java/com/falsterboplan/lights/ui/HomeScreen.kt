@@ -70,7 +70,7 @@ fun HomeScreen(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(requestedTab) {
         if (requestedTab != null) {
-            tab = requestedTab.coerceIn(0, 2)
+            tab = requestedTab.coerceIn(0, 3)
             onTabShown()
         }
     }
@@ -144,7 +144,7 @@ fun HomeScreen(
                 }
                 // Tabs are as wide as their words, so the longest ("Dammsugare") is never cut off on a narrow phone.
                 PrimaryScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 8.dp) {
-                    listOf("Lampor", if (toBuyCount > 0) "Att köpa ($toBuyCount)" else "Att köpa", "Kalender").forEachIndexed { index, title ->
+                    listOf("Lampor", if (toBuyCount > 0) "Att köpa ($toBuyCount)" else "Att köpa", "Kalender", "Påminnelser").forEachIndexed { index, title ->
                         Tab(
                             selected = tab == index,
                             onClick = { tab = index },
@@ -179,6 +179,7 @@ fun HomeScreen(
                 when {
                     tab == 1 -> ShoppingTab(shopping)
                     tab == 2 -> CalendarTab()
+                    tab == 3 -> RemindersTab()
                     state.paired -> LightsTab(state, vm)
                     else -> SetupContent(state, vm)
                 }
