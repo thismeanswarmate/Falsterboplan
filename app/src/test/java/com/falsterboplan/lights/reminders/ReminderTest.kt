@@ -120,4 +120,38 @@ class ReminderTest {
         assertEquals("E-post 1 dag före", alertText(Alert(AlertMethod.EMAIL, 1440)))
         assertEquals("1 vecka före", offsetText(10080))
     }
+
+    @Test
+    fun severalTimesADay() {
+        // Starts at noon, also due at 08:00 and 18:00, every day.
+        val r = reminder(at(2026, 12, 1, 12), Repeat(RepeatUnit.DAY, extraTimes = listOf(18 * 60, 8 * 60)))
+        assertEquals(
+            // 08:00 on the first day is before the start, so it begins the day after.
+            listOf("2026-12-01T12:00", "2026-12-01T18:00", "2026-12-02T08:00", "2026-12-02T12:00", "2026-12-02T18:00"),
+            r.first(5),
+        )
+        assertEquals(listOf(480, 720, 1080), r.timesOfDay(zone))
+        assertEquals("Varje dag, kl. 08:00, 12:00 och 18:00", repeatText(r.repeat, r.at, zone))
+
+        // Ticking one off moves to the next time the same day, not the next day.
+        assertEquals("2026-12-01T18:00", show(r.done(zone).pending(zone)!!))
+
+        // "3 times" means three days, each with all its times.
+        val three = reminder(at(2026, 12, 1, 8), Repeat(RepeatUnit.DAY, count = 3, extraTimes = listOf(20 * 60)))
+        assertEquals(6, three.occurrences(zone).count())
+        assertEquals("2026-12-03T20:00", show(three.occurrences(zone).last()))
+
+        // Only on Mondays and Thursdays, twice each of those days.
+        val weekly = reminder(at(2026, 12, 3, 9), Repeat(RepeatUnit.WEEK, weekdays = listOf(1, 4), extraTimes = listOf(21 * 60)))
+        assertEquals(listOf("2026-12-03T09:00", "2026-12-03T21:00", "2026-12-07T09:00", "2026-12-07T21:00"), weekly.first(4))
+
+        // Without a repeat it is several times on the one day.
+        val once = reminder(at(2026, 12, 1, 8), Repeat(extraTimes = listOf(14 * 60)))
+        assertEquals(listOf("2026-12-01T08:00", "2026-12-01T14:00"), once.first(5))
+        assertEquals("Upprepas inte, kl. 08:00 och 14:00", repeatText(once.repeat, once.at, zone))
+
+        // Each time gets its own alert.
+        val due = r.dueBetween(at(2026, 12, 2, 0), at(2026, 12, 2, 23), zone).map { show(it.at) }
+        assertEquals(listOf("2026-12-02T08:00", "2026-12-02T12:00", "2026-12-02T18:00"), due)
+    }
 }

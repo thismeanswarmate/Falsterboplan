@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,6 +39,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -85,6 +87,7 @@ import com.falsterboplan.lights.reminders.Repeat
 import com.falsterboplan.lights.reminders.RepeatUnit
 import com.falsterboplan.lights.reminders.WEEKDAY_SHORT_SV
 import com.falsterboplan.lights.reminders.alertText
+import com.falsterboplan.lights.reminders.clockText
 import com.falsterboplan.lights.reminders.dateText
 import com.falsterboplan.lights.reminders.done
 import com.falsterboplan.lights.reminders.finished
@@ -255,6 +258,9 @@ private fun ReminderEditor(existing: Reminder?, me: String?, zone: ZoneId, onClo
     var time by remember { mutableStateOf(startAt?.toLocalTime()?.withSecond(0)?.withNano(0) ?: LocalTime.of(8, 0)) }
     var repeat by remember { mutableStateOf(existing?.repeat ?: Repeat()) }
     var alerts by remember { mutableStateOf(existing?.alerts ?: listOf(Alert())) }
+    // Further times on the same day, in minutes after midnight.
+    var extraTimes by remember { mutableStateOf(existing?.repeat?.extraTimes.orEmpty()) }
+    var addTime by remember { mutableStateOf(false) }
     var onlyMe by remember { mutableStateOf(existing?.onlyFor != null) }
 
     var pickDate by remember { mutableStateOf(false) }
@@ -268,6 +274,8 @@ private fun ReminderEditor(existing: Reminder?, me: String?, zone: ZoneId, onClo
     } else {
         date.atTime(time).atZone(zone).toInstant().toEpochMilli()
     }
+    fun mainMinute(): Int = Instant.ofEpochMilli(chosenTime()).atZone(zone).let { it.hour * 60 + it.minute }
+    fun fullRepeat() = repeat.copy(extraTimes = extraTimes.filter { it != mainMinute() }.distinct().sorted())
     val valid = title.isNotBlank() && (!relative || (amount.toIntOrNull() ?: 0) > 0)
 
     fun save() {
@@ -275,9 +283,9 @@ private fun ReminderEditor(existing: Reminder?, me: String?, zone: ZoneId, onClo
         val base = existing ?: Reminder(id = System.currentTimeMillis(), title = "", at = at, createdBy = me.orEmpty())
         // A changed time makes it due again, even if the old time had been ticked off.
         val reminder = base.copy(
-            title = title.trim(), note = note.trim(), at = at, repeat = repeat, alerts = alerts,
+            title = title.trim(), note = note.trim(), at = at, repeat = fullRepeat(), alerts = alerts,
             onlyFor = if (onlyMe) me else null,
-            doneThrough = if (existing != null && existing.at == at && existing.repeat == repeat) existing.doneThrough else 0,
+            doneThrough = if (existing != null && existing.at == at && existing.repeat == fullRepeat()) existing.doneThrough else 0,
         )
         ReminderScheduler.skipPast(context)
         Reminders.change(context) { items -> if (items.any { it.id == reminder.id }) items.map { if (it.id == reminder.id) reminder else it } else items + reminder }
@@ -360,8 +368,24 @@ private fun ReminderEditor(existing: Reminder?, me: String?, zone: ZoneId, onClo
 
                     Heading("Upprepning")
                     OutlinedButton(onClick = { pickRepeat = true }, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                        Text(repeatText(repeat, chosenTime(), zone), color = Brand.Ink)
+                        Text(repeatText(repeat.copy(extraTimes = emptyList()), chosenTime(), zone), color = Brand.Ink)
                     }
+
+                    Heading("Tider på dagen")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
+                        // The first time is the one chosen under "När"; change it there.
+                        FilterChip(selected = true, onClick = {}, label = { Text(clockText(mainMinute())) })
+                        extraTimes.filter { it != mainMinute() }.sorted().forEach { minute ->
+                            InputChip(
+                                selected = false,
+                                onClick = { extraTimes = extraTimes - minute },
+                                label = { Text(clockText(minute)) },
+                                trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Ta bort ${clockText(minute)}", modifier = Modifier.size(18.dp)) },
+                            )
+                        }
+                        if (extraTimes.size < 11) TextButton(onClick = { addTime = true }) { Text("Lägg till tid") }
+                    }
+                    if (extraTimes.isNotEmpty()) Quiet("Påminnelsen kommer vid varje tid, alla dagar den gäller.")
 
                     Heading("Aviseringar")
                     alerts.forEachIndexed { index, alert ->
@@ -423,6 +447,21 @@ private fun ReminderEditor(existing: Reminder?, me: String?, zone: ZoneId, onClo
                 }) { Text("OK") }
             },
             dismissButton = { TextButton(onClick = { pickTime = false }) { Text("Avbryt") } },
+        )
+    }
+    if (addTime) {
+        val state = rememberTimePickerState(initialHour = 12, initialMinute = 0, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { addTime = false },
+            title = { Text("Ytterligare en tid") },
+            text = { TimeInput(state = state) },
+            confirmButton = {
+                TextButton(onClick = {
+                    extraTimes = (extraTimes + (state.hour * 60 + state.minute)).distinct()
+                    addTime = false
+                }) { Text("Lägg till") }
+            },
+            dismissButton = { TextButton(onClick = { addTime = false }) { Text("Avbryt") } },
         )
     }
     if (pickRepeat) {

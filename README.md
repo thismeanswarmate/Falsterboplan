@@ -34,7 +34,7 @@ händelse" hands over to the phone's calendar app.
 **Reminders tab (Påminnelser)**: shared reminders modelled on Google Calendar's events. When: in a
 while (minutes to weeks) or on a date and time. Repeat: never, daily, weekly on chosen weekdays,
 monthly, yearly, every weekday, or custom (every N units, ending never, on a date or after a
-count). Alerts: any mix of notification, alarm (keeps sounding) and e-mail, each at the time or
+count), and several times of day on each day it occurs. Alerts: any mix of notification, alarm (keeps sounding) and e-mail, each at the time or
 up to a week before. A reminder is for the whole household or only its creator. Stored in
 Firestore (`reminders`) with a copy on the phone; each phone sets one exact alarm for its next
 alert (`reminders/ReminderScheduler.kt`) and re-reads the shared list every half hour. E-mail is

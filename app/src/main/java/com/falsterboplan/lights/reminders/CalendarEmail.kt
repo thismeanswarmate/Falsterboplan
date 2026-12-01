@@ -43,20 +43,31 @@ object CalendarEmail {
         return fallback
     }
 
-    /** Removes the calendar event this phone made for the reminder, if any. */
+    /** The calendar events this phone made for a reminder: one for each time of day. */
+    private fun eventIds(context: Context, reminderId: Long): List<Long> {
+        val prefs = prefs(context)
+        val listed = prefs.getString("ids:$reminderId", null)?.split(",")?.mapNotNull { it.toLongOrNull() }.orEmpty()
+        // Earlier versions kept a single event id under the bare reminder id.
+        val single = runCatching { prefs.getLong(reminderId.toString(), -1) }.getOrDefault(-1)
+        return if (single >= 0) listed + single else listed
+    }
+
+    /** Removes the calendar events this phone made for the reminder, if any. */
     fun remove(context: Context, reminderId: Long) {
-        val key = reminderId.toString()
-        val eventId = prefs(context).getLong(key, -1)
-        if (eventId < 0) return
+        val ids = eventIds(context, reminderId)
+        if (ids.isEmpty()) return
         if (allowed(context)) {
-            runCatching { context.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId), null, null) }
+            ids.forEach { id ->
+                runCatching { context.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null) }
+            }
         }
-        prefs(context).edit().remove(key).apply()
+        prefs(context).edit().remove("ids:$reminderId").remove(reminderId.toString()).apply()
     }
 
     /**
-     * Makes the calendar event match [reminder]: replaces any earlier one, and creates a new one if
-     * the reminder has e-mail alerts. Returns a message to show if that could not be done.
+     * Makes the calendar match [reminder]: replaces any earlier events, and creates new ones if the
+     * reminder has e-mail alerts. A reminder due several times a day becomes one event per time.
+     * Returns a message to show if that could not be done.
      */
     fun sync(context: Context, reminder: Reminder, zone: ZoneId = ZoneId.systemDefault()): String? {
         remove(context, reminder.id)
@@ -65,35 +76,44 @@ object CalendarEmail {
         if (!allowed(context)) return "E-post kräver att appen får lägga in händelser i din kalender."
         val calendar = primaryCalendar(context) ?: return "Hittar ingen Google-kalender på mobilen att skicka e-post från."
         return runCatching {
-            val rule = reminder.repeat.toRRule()
-            val event = ContentValues().apply {
-                put(CalendarContract.Events.CALENDAR_ID, calendar)
-                put(CalendarContract.Events.TITLE, reminder.title)
-                put(CalendarContract.Events.DESCRIPTION, listOf(reminder.note, "Påminnelse från Falsterboplan").filter { it.isNotBlank() }.joinToString("\n\n"))
-                put(CalendarContract.Events.DTSTART, reminder.at)
-                put(CalendarContract.Events.EVENT_TIMEZONE, zone.id)
-                put(CalendarContract.Events.HAS_ALARM, 1)
-                if (rule != null) {
-                    // A repeating event is given a length, not an end.
-                    put(CalendarContract.Events.RRULE, rule)
-                    put(CalendarContract.Events.DURATION, "PT15M")
-                } else {
-                    put(CalendarContract.Events.DTEND, reminder.at + 15 * 60_000)
+            // The calendar repeats each event by day; the times of day are separate events.
+            val rule = reminder.repeat.copy(extraTimes = emptyList()).toRRule()
+            val created = reminder.timesOfDay(zone).mapNotNull { minute ->
+                // The first time the reminder is due at this time of day.
+                val start = reminder.occurrences(zone).take(400).firstOrNull {
+                    val t = java.time.Instant.ofEpochMilli(it).atZone(zone)
+                    t.hour * 60 + t.minute == minute
+                } ?: return@mapNotNull null
+                val event = ContentValues().apply {
+                    put(CalendarContract.Events.CALENDAR_ID, calendar)
+                    put(CalendarContract.Events.TITLE, reminder.title)
+                    put(CalendarContract.Events.DESCRIPTION, listOf(reminder.note, "Påminnelse från Falsterboplan").filter { it.isNotBlank() }.joinToString("\n\n"))
+                    put(CalendarContract.Events.DTSTART, start)
+                    put(CalendarContract.Events.EVENT_TIMEZONE, zone.id)
+                    put(CalendarContract.Events.HAS_ALARM, 1)
+                    if (rule != null) {
+                        // A repeating event is given a length, not an end.
+                        put(CalendarContract.Events.RRULE, rule)
+                        put(CalendarContract.Events.DURATION, "PT15M")
+                    } else {
+                        put(CalendarContract.Events.DTEND, start + 15 * 60_000)
+                    }
                 }
+                val uri = context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, event) ?: error("Kalendern tog inte emot händelsen.")
+                val eventId = ContentUris.parseId(uri)
+                emails.forEach { alert ->
+                    context.contentResolver.insert(
+                        CalendarContract.Reminders.CONTENT_URI,
+                        ContentValues().apply {
+                            put(CalendarContract.Reminders.EVENT_ID, eventId)
+                            put(CalendarContract.Reminders.MINUTES, alert.minutesBefore)
+                            put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_EMAIL)
+                        },
+                    )
+                }
+                eventId
             }
-            val uri = context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, event) ?: error("Kalendern tog inte emot händelsen.")
-            val eventId = ContentUris.parseId(uri)
-            emails.forEach { alert ->
-                context.contentResolver.insert(
-                    CalendarContract.Reminders.CONTENT_URI,
-                    ContentValues().apply {
-                        put(CalendarContract.Reminders.EVENT_ID, eventId)
-                        put(CalendarContract.Reminders.MINUTES, alert.minutesBefore)
-                        put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_EMAIL)
-                    },
-                )
-            }
-            prefs(context).edit().putLong(reminder.id.toString(), eventId).apply()
+            prefs(context).edit().putString("ids:${reminder.id}", created.joinToString(",")).apply()
             null
         }.getOrElse { "Kunde inte lägga in e-postpåminnelsen i kalendern: ${it.message}" }
     }

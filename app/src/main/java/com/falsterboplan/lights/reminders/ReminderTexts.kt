@@ -49,7 +49,7 @@ private fun everyText(every: Int, unit: RepeatUnit): String {
 fun repeatText(repeat: Repeat, start: Long, zone: ZoneId): String {
     val first = Instant.ofEpochMilli(start).atZone(zone)
     val base = when (repeat.unit) {
-        RepeatUnit.NONE -> return "Upprepas inte"
+        RepeatUnit.NONE -> return "Upprepas inte" + timesText(repeat, first.hour * 60 + first.minute)
         RepeatUnit.DAY -> everyText(repeat.every, RepeatUnit.DAY)
         RepeatUnit.WEEK -> {
             val days = repeat.weekdays.filter { it in 1..7 }.distinct().sorted().ifEmpty { listOf(first.dayOfWeek.value) }
@@ -67,7 +67,17 @@ fun repeatText(repeat: Repeat, start: Long, zone: ZoneId): String {
         repeat.until != null -> ", till ${Instant.ofEpochMilli(repeat.until).atZone(zone).format(DATE_YEAR)}"
         else -> ""
     }
-    return base + end
+    return base + end + timesText(repeat, first.hour * 60 + first.minute)
+}
+
+fun clockText(minuteOfDay: Int): String = "%02d:%02d".format(minuteOfDay / 60, minuteOfDay % 60)
+
+/** ", kl. 08:00, 12:00 och 18:00" when the reminder is due more than once a day; otherwise nothing. */
+private fun timesText(repeat: Repeat, startMinute: Int): String {
+    if (repeat.extraTimes.isEmpty()) return ""
+    val times = (repeat.extraTimes + startMinute).distinct().sorted().map(::clockText)
+    if (times.size < 2) return ""
+    return ", kl. " + times.dropLast(1).joinToString(", ") + " och " + times.last()
 }
 
 fun offsetText(minutes: Int): String = when {

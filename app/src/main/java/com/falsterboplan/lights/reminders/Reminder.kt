@@ -20,8 +20,13 @@ data class Repeat(
     val weekdays: List<Int> = emptyList(),
     /** Last moment (epoch ms) on which it may still occur, or null for no end date. */
     val until: Long? = null,
-    /** Total number of occurrences, or null for no limit. */
+    /** Number of days (or weeks, months, years) it runs for, or null for no limit. */
     val count: Int? = null,
+    /**
+     * More times on the same day, as minutes after midnight: with a start at 08:00 and extra times
+     * 720 and 1080 the reminder is due at 08:00, 12:00 and 18:00 on every day it occurs.
+     */
+    val extraTimes: List<Int> = emptyList(),
 )
 
 enum class AlertMethod { NOTIFICATION, ALARM, EMAIL }
@@ -71,10 +76,25 @@ fun Reminder.occurrences(zone: ZoneId): Sequence<Long> {
         RepeatUnit.MONTH -> generateSequence(0L) { it + 1 }.map { start.plusMonths(it * every) }
         RepeatUnit.YEAR -> generateSequence(0L) { it + 1 }.map { start.plusYears(it * every) }
     }
-    var times = all.map { it.toInstant().toEpochMilli() }
+    // The count is in days (or weeks, ...), so it is applied before a day is split into its times.
+    val days = repeat.count?.let { all.take(it.coerceAtLeast(1)) } ?: all
+    val extra = repeat.extraTimes.filter { it in 0 until 24 * 60 }
+    var times = if (extra.isEmpty()) {
+        days.map { it.toInstant().toEpochMilli() }
+    } else {
+        val ofDay = (extra + (start.hour * 60 + start.minute)).distinct().sorted()
+        days.flatMap { day -> ofDay.asSequence().map { day.withHour(it / 60).withMinute(it % 60).toInstant().toEpochMilli() } }
+            // On the first day, times earlier than the start have already passed.
+            .filter { it >= at }
+    }
     repeat.until?.let { end -> times = times.takeWhile { it <= end } }
-    repeat.count?.let { n -> times = times.take(n.coerceAtLeast(1)) }
     return times
+}
+
+/** The times of day the reminder is due at, as minutes after midnight, earliest first. */
+fun Reminder.timesOfDay(zone: ZoneId): List<Int> {
+    val start = Instant.ofEpochMilli(at).atZone(zone)
+    return (repeat.extraTimes + (start.hour * 60 + start.minute)).distinct().sorted()
 }
 
 /** The occurrence that is waiting to be done: the first one not ticked off. Null when all are done. */
