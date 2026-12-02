@@ -130,12 +130,12 @@ object ReminderScheduler {
         prefs(context).edit().putLong("checked", System.currentTimeMillis()).apply()
     }
 
-    private fun notificationId(reminderId: Long, occurrence: Long) = (reminderId xor occurrence).hashCode()
-
-    private fun notify(context: Context, reminder: Reminder, occurrence: Long, alarm: Boolean) {
-        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (!granted) return
+    /**
+     * Registers the two kinds of reminder notification with Android. Done when the app starts, not
+     * first when a reminder fires, so that the app and its categories show up in the phone's
+     * notification settings from the beginning.
+     */
+    fun ensureChannels(context: Context) {
         val manager = NotificationManagerCompat.from(context)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Påminnelser", NotificationManager.IMPORTANCE_HIGH))
         manager.createNotificationChannel(
@@ -147,6 +147,19 @@ object ReminderScheduler {
                 enableVibration(true)
             },
         )
+    }
+
+    /** Whether a reminder could actually be shown right now. */
+    fun canNotify(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    private fun notificationId(reminderId: Long, occurrence: Long) = (reminderId xor occurrence).hashCode()
+
+    private fun notify(context: Context, reminder: Reminder, occurrence: Long, alarm: Boolean) {
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!granted) return
+        ensureChannels(context)
+        val manager = NotificationManagerCompat.from(context)
         val id = notificationId(reminder.id, occurrence)
         fun action(name: String): PendingIntent = PendingIntent.getBroadcast(
             context,

@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
         // Re-arm the home/away checks; the Wi-Fi watch is dropped when the app is updated.
         Presence.apply(this)
         Updater.schedule(this)
+        ReminderScheduler.ensureChannels(this)
         ReminderScheduler.keepInSync(this)
         ReminderScheduler.reschedule(this)
         // The app is always cream, so system bar icons must stay dark even when the phone is in dark mode.

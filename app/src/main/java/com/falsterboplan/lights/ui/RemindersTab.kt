@@ -1,7 +1,11 @@
 package com.falsterboplan.lights.ui
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +34,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DatePicker
@@ -74,6 +79,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.falsterboplan.lights.auth.Auth
 import com.falsterboplan.lights.data.SyncState
@@ -121,6 +128,28 @@ fun RemindersTab() {
         }
     }
 
+    // Whether Android lets the app show notifications at all; checked again whenever the app
+    // comes back to the front, for example from the phone's settings.
+    var canNotify by remember { mutableStateOf(ReminderScheduler.canNotify(context)) }
+    LifecycleResumeEffect(Unit) {
+        canNotify = ReminderScheduler.canNotify(context)
+        onPauseOrDispose {}
+    }
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        canNotify = ReminderScheduler.canNotify(context)
+        // Android stops showing its question after two refusals; the settings page is then the only way.
+        if (!granted && !canNotify) openNotificationSettings(context)
+    }
+    fun allowNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openNotificationSettings(context)
+        }
+    }
+
     var editing by remember { mutableStateOf<Reminder?>(null) }
     var creating by remember { mutableStateOf(false) }
     if (creating || editing != null) {
@@ -141,6 +170,20 @@ fun RemindersTab() {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (!canNotify) {
+                item(key = "notify") {
+                    Card(colors = CardDefaults.cardColors(containerColor = Brand.Mint), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Notiser är avstängda för appen", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Påminnelser med notis eller larm kan inte visas förrän appen får skicka notiser.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Button(onClick = ::allowNotifications, shape = RoundedCornerShape(20.dp)) { Text("Tillåt notiser") }
+                        }
+                    }
+                }
+            }
             (sync as? SyncState.Failed)?.let { failed ->
                 item(key = "sync") {
                     Text(
@@ -237,6 +280,14 @@ private fun ReminderRow(reminder: Reminder, now: Long, zone: ZoneId, me: String?
             }
         }
     }
+}
+
+/** Opens the phone's notification settings for this app directly, so it doesn't have to be searched for. */
+private fun openNotificationSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
 }
 
 private val OFFSETS = listOf(0, 10, 30, 60, 1440, 10080)
