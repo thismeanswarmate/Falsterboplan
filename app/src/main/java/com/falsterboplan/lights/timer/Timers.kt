@@ -88,7 +88,7 @@ class TimerReceiver : BroadcastReceiver() {
         val store = TimerStore(app)
         when (intent.action) {
             // Alarms don't survive a reboot; put them back. Overdue ones fire straight away.
-            Intent.ACTION_BOOT_COMPLETED -> store.all().forEach { TimerScheduler.schedule(app, it) }
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> store.all().forEach { TimerScheduler.schedule(app, it) }
 
             TimerScheduler.ACTION_FIRE -> {
                 val timer = store.remove(intent.getIntExtra(TimerScheduler.EXTRA_ID, -1)) ?: return

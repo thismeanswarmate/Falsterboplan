@@ -231,7 +231,8 @@ class ReminderReceiver : BroadcastReceiver() {
         when (intent.action) {
             ReminderScheduler.ACTION_FIRE -> ReminderScheduler.fire(app)
             // Alarms don't survive a reboot.
-            Intent.ACTION_BOOT_COMPLETED -> ReminderScheduler.fire(app)
+            // ... or an update of the app.
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> ReminderScheduler.fire(app)
             ReminderScheduler.ACTION_DONE -> {
                 dismiss()
                 ReminderScheduler.done(app, id, occurrence)

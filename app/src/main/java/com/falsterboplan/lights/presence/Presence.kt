@@ -218,7 +218,7 @@ class PresenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             // The Wi-Fi watch doesn't survive a reboot.
-            Intent.ACTION_BOOT_COMPLETED -> Presence.apply(context)
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> Presence.apply(context)
             ACTION_NETWORK -> if (PresenceStore(context).settings.enabled) Presence.checkSoon(context)
         }
     }
